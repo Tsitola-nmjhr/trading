@@ -1,8 +1,37 @@
 @import "tailwindcss";
 
+@source "../app";
+@source "../components";
+@source "../lib";
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0b0f2a;
+  --foreground: #e8e9f8;
+  --page: #0b0f2a;
+  --card: #121735;
+  --card-border: #252c55;
+  --muted: #9aa0c3;
+  --heading: #f4f4ff;
+  --input-bg: #151a3b;
+  --input-border: #2c3464;
+  --accent: #3b82f6;
+  --accent-strong: #2563eb;
+  --grid-line: rgba(148, 163, 184, 0.12);
+}
+
+html.light {
+  --background: #eef3fb;
+  --foreground: #1e2340;
+  --page: #eef3fb;
+  --card: #ffffff;
+  --card-border: #e4e6f4;
+  --muted: #6b7194;
+  --heading: #14183a;
+  --input-bg: #ffffff;
+  --input-border: #e1e3f2;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --grid-line: rgba(99, 102, 160, 0.12);
 }
 
 @theme inline {
@@ -12,15 +41,277 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+.app-grid {
+  background-color: var(--page);
+  background-image:
+    radial-gradient(ellipse 70% 45% at 85% -5%, rgba(37, 99, 235, 0.16), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 10% 100%, rgba(37, 99, 235, 0.08), transparent 60%);
+}
+
+html.light .app-grid {
+  background-image:
+    radial-gradient(ellipse 65% 50% at 90% 0%, rgba(59, 130, 246, 0.22), transparent 62%),
+    radial-gradient(ellipse 45% 35% at 35% 0%, rgba(255, 255, 255, 0.9), transparent 65%),
+    linear-gradient(180deg, #f3f6fc 0%, #ebf0f9 100%);
+}
+
+.sidebar {
+  background:
+    radial-gradient(ellipse 120% 35% at 50% 88%, rgba(37, 99, 235, 0.28), transparent 70%),
+    linear-gradient(180deg, #0d1233 0%, #0a0f2c 55%, #0c1236 100%);
+  color: #c9d5ee;
+}
+
+.sidebar-active {
+  background: linear-gradient(90deg, #2563eb 0%, #1e40af 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(29, 78, 216, 0.35);
+}
+
+.pro-card {
+  background:
+    radial-gradient(circle at 85% 15%, rgba(96, 165, 250, 0.35), transparent 45%),
+    linear-gradient(160deg, #2a2170 0%, #1d1a55 60%, #211d63 100%);
+  border: 1px solid rgba(96, 165, 250, 0.25);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(30, 35, 80, 0.04), 0 8px 24px rgba(60, 60, 140, 0.05);
+}
+
+.card-title {
+  color: var(--heading);
+}
+
+.text-muted {
+  color: var(--muted);
+}
+
+.text-heading {
+  color: var(--heading);
+}
+
+.field {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--heading);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.3);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.pill {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  color: var(--muted);
+}
+
+.pill-active {
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.resources-banner {
+  position: relative;
+  background-color: #cfe0fb;
+  isolation: isolate;
+}
+
+.resources-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: url("/images/ressources-banner.jpg");
+  background-size: cover;
+  background-position: right center;
+  filter: hue-rotate(-28deg);
+}
+
+.icon-button {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  color: var(--heading);
+}
+
+button,
+a,
+select,
+input,
+textarea {
+  outline-color: #3b82f6;
+}
+
+/* Surfaces des pages existantes, adaptées à la nouvelle palette */
+.bg-\[\#0a101b\],
+.bg-\[\#0a101b\]\/80,
+.bg-\[\#0a101b\]\/90,
+.bg-\[\#0a101b\]\/95,
+.bg-\[\#0b1220\],
+.bg-\[\#111827\],
+.bg-slate-900,
+.bg-slate-900\/50,
+.bg-slate-900\/60,
+.bg-slate-900\/70 {
+  background-color: var(--card);
+}
+
+.bg-\[\#060910\],
+.bg-slate-950 {
+  background-color: var(--input-bg);
+}
+
+.bg-slate-800,
+.bg-slate-800\/80,
+.bg-slate-700,
+.bg-slate-700\/60 {
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+
+.border-slate-800,
+.border-slate-800\/60,
+.border-slate-800\/70,
+.border-slate-800\/80,
+.border-slate-700,
+.divide-slate-800 > :not(:last-child) {
+  border-color: var(--card-border);
+}
+
+html.light .text-white,
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #14183a;
+}
+
+html.light .text-slate-300 {
+  color: #343a5c;
+}
+
+html.light .text-slate-400 {
+  color: #555b80;
+}
+
+html.light .text-slate-500 {
+  color: #6b7194;
+}
+
+html.light .hover\:text-white:hover,
+html.light .hover\:text-slate-100:hover,
+html.light .hover\:text-slate-200:hover {
+  color: #14183a;
+}
+
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #059669;
+}
+
+html.light .text-rose-300,
+html.light .text-rose-400 {
+  color: #e11d48;
+}
+
+html.light .text-sky-300 {
+  color: #0369a1;
+}
+
+html.light .text-amber-200,
+html.light .text-amber-300 {
+  color: #b45309;
+}
+
+html.light .text-indigo-300 {
+  color: #1d4ed8;
+}
+
+html.light .text-slate-950,
+html.light .text-emerald-950 {
+  color: #ffffff;
+}
+
+.bg-emerald-500,
+.bg-emerald-400 {
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+}
+
+.hover\:bg-emerald-400:hover {
+  background: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%);
+}
+
+.text-emerald-950 {
+  color: #ffffff;
+}
+
+.bg-indigo-500 {
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+}
+
+html.light input,
+html.light select,
+html.light textarea {
+  color: #14183a;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #9aa0c3;
+}
+
+html.light option {
+  background-color: #ffffff;
+  color: #14183a;
+}
+
+html.light svg line[stroke="#1e293b"] {
+  stroke: #e4e6f4;
+}
+
+.sidebar .text-white,
+.sidebar .text-slate-100,
+.sidebar .text-slate-200,
+html.light .sidebar .text-white,
+html.light .sidebar .text-slate-100,
+html.light .sidebar .text-slate-200 {
+  color: #ffffff;
+}
+
+/* Le menu latéral reste sombre en thème clair : le texte survolé reste blanc. */
+html.light .sidebar .hover\:text-white:hover,
+html.light .sidebar .hover\:text-slate-100:hover,
+html.light .sidebar .hover\:text-slate-200:hover {
+  color: #ffffff;
+}
+
+html.light .shadow-2xl,
+html.light .shadow-lg {
+  box-shadow: 0 16px 40px rgba(40, 35, 110, 0.16);
+}
+
+html.light .bg-black\/60 {
+  background-color: rgba(20, 24, 58, 0.35);
+}
+
+.on-dark,
+html.light .on-dark,
+.on-dark .text-white,
+html.light .on-dark .text-white {
+  color: #ffffff;
 }
