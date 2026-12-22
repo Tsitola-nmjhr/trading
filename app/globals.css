@@ -19,7 +19,12 @@
   --grid-line: rgba(148, 163, 184, 0.12);
 }
 
+:root {
+  --messenger-incoming: #303030;
+}
+
 html.light {
+  --messenger-incoming: #f0f0f0;
   --background: #eef3fb;
   --foreground: #1e2340;
   --page: #eef3fb;

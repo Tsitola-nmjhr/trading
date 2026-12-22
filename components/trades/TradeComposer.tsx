@@ -1,26 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import type { EmotionTag, PlanStatus, SessionTag } from "@/lib/supabase/types";
 import { MultiImageDropzone } from "@/components/ui/MultiImageDropzone";
+import { EmojiPicker } from "@/components/ui/EmojiPicker";
 import { MAX_TRADE_IMAGES, serializeChartImages } from "@/lib/trade-images";
 import {
   INSTRUMENT_GROUPS,
   OTHER_INSTRUMENT,
   findInstrument,
 } from "@/lib/instruments";
+import {
+  TRADE_STATUS_LABELS,
+  encodeSetupStatus,
+  isMissingStatusColumn,
+  type TradeStatus,
+} from "@/lib/trade-status";
 
 interface Props {
   teamId: string;
   userId: string;
-  onCreated?: () => void;
+  onCreated?: (status: TradeStatus) => void;
 }
+
+const STATUS_OPTIONS: { value: TradeStatus; hint: string }[] = [
+  { value: "completed", hint: "Déjà clôturé, il rejoint le journal" },
+  { value: "pending", hint: "Ordre placé, pas encore déclenché" },
+  { value: "in_progress", hint: "Position ouverte" },
+  { value: "cancelled", hint: "Ordre ou idée abandonné" },
+];
 
 export function TradeComposer({ teamId, userId, onCreated }: Props) {
   const supabase = createClient();
   const router = useRouter();
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const [status, setStatus] = useState<TradeStatus>("completed");
   const [sessionTag, setSessionTag] = useState<SessionTag>("ny");
   const [instrument, setInstrument] = useState("MNQ");
   const [customInstrument, setCustomInstrument] = useState("");
@@ -34,9 +50,11 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const completed = status === "completed";
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (Number.isNaN(Number(rResult)) || Number.isNaN(Number(plannedRr))) {
+    if (Number.isNaN(Number(plannedRr)) || (completed && (rResult.trim() === "" || Number.isNaN(Number(rResult))))) {
       setError("Le RR prévu et le résultat en R doivent être des nombres.");
       return;
     }
@@ -84,7 +102,7 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
 
       const chartImageUrl = serializeChartImages(uploadedPaths);
 
-      const { error: insertError } = await supabase.from("trades").insert({
+      const row = {
         team_id: teamId,
         author_id: userId,
         instrument: selectedInstrument,
@@ -92,12 +110,22 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
         direction,
         session_tag: sessionTag,
         planned_rr: Number(plannedRr),
-        r_result: Number(rResult),
+        r_result: completed ? Number(rResult) : 0,
         plan_status: planStatus,
         emotion_tag: emotionTag,
         notes: notes.trim() || null,
         chart_image_url: chartImageUrl,
-      });
+      };
+
+      let { error: insertError } = await supabase
+        .from("trades")
+        .insert({ ...row, trade_status: status });
+
+      if (isMissingStatusColumn(insertError)) {
+        ({ error: insertError } = await supabase
+          .from("trades")
+          .insert({ ...row, setup_name: encodeSetupStatus(null, status) }));
+      }
 
       if (insertError) {
         if (uploadedPaths.length > 0) {
@@ -106,11 +134,16 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
         throw insertError;
       }
 
+      const createdStatus = status;
       setNotes("");
       setChartFiles([]);
       setCustomInstrument("");
+      setStatus("completed");
+      if (createdStatus !== "completed") {
+        router.push("/suivi");
+      }
       router.refresh();
-      onCreated?.();
+      onCreated?.(createdStatus);
     } catch (err) {
       const message =
         err && typeof err === "object" && "message" in err
@@ -124,21 +157,54 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs text-slate-400">Résultat rapide</span>
-        <button type="button" onClick={() => setRResult("-1")} className="rounded bg-rose-500/20 px-2.5 py-1 text-xs text-rose-300">
-          SL -1R
-        </button>
-        <button type="button" onClick={() => setRResult("0")} className="rounded bg-slate-700 px-2.5 py-1 text-xs text-slate-200">
-          BE 0R
-        </button>
-        <button type="button" onClick={() => setRResult("2")} className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs text-emerald-300">
-          TP +2R
-        </button>
-        <button type="button" onClick={() => setRResult("3")} className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs text-emerald-300">
-          TP +3R
-        </button>
-      </div>
+      <fieldset>
+        <legend className="mb-2 text-xs text-slate-400">Statut du trade</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {STATUS_OPTIONS.map((option) => (
+            <label
+              key={option.value}
+              className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 transition ${
+                status === option.value
+                  ? "border-emerald-500/70 bg-emerald-500/10"
+                  : "border-slate-700 bg-slate-950 hover:border-slate-500"
+              }`}
+            >
+              <input
+                type="radio"
+                name="trade-status"
+                value={option.value}
+                checked={status === option.value}
+                onChange={() => setStatus(option.value)}
+                className="mt-0.5 accent-emerald-500"
+              />
+              <span>
+                <span className="block text-sm font-medium text-slate-100">
+                  {TRADE_STATUS_LABELS[option.value]}
+                </span>
+                <span className="block text-[11px] text-slate-400">{option.hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {completed && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs text-slate-400">Résultat rapide</span>
+          <button type="button" onClick={() => setRResult("-1")} className="rounded bg-rose-500/20 px-2.5 py-1 text-xs text-rose-300">
+            SL -1R
+          </button>
+          <button type="button" onClick={() => setRResult("0")} className="rounded bg-slate-700 px-2.5 py-1 text-xs text-slate-200">
+            BE 0R
+          </button>
+          <button type="button" onClick={() => setRResult("2")} className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs text-emerald-300">
+            TP +2R
+          </button>
+          <button type="button" onClick={() => setRResult("3")} className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs text-emerald-300">
+            TP +3R
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         <label className="block text-xs text-slate-400">
@@ -194,17 +260,25 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
             required
           />
         </label>
-        <label className="block text-xs text-slate-400">
-          Résultat en R
-          <input
-            type="number"
-            step="0.1"
-            value={rResult}
-            onChange={(e) => setRResult(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-            required
-          />
-        </label>
+        {completed ? (
+          <label className="block text-xs text-slate-400">
+            Résultat en R
+            <input
+              type="number"
+              step="0.1"
+              value={rResult}
+              onChange={(e) => setRResult(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+              required
+            />
+          </label>
+        ) : (
+          <p className="self-end rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-400">
+            {status === "cancelled"
+              ? "Un trade annulé reste marqué comme annulé et n'entre pas dans le journal."
+              : "Le résultat en R sera demandé lorsque le trade sera effectué, qu'il touche le TP ou le SL."}
+          </p>
+        )}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3 [&>*]:min-w-0">
@@ -234,13 +308,20 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
         </select>
       </div>
 
-      <textarea
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        placeholder="Contexte, liquidité, gestion du trade..."
-        rows={2}
-        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
-      />
+      <div>
+        <textarea
+          ref={notesRef}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Contexte, liquidité, gestion du trade..."
+          rows={2}
+          aria-label="Notes du trade"
+          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+        />
+        <div className="mt-1">
+          <EmojiPicker targetRef={notesRef} value={notes} onChange={setNotes} disabled={loading} />
+        </div>
+      </div>
 
       <MultiImageDropzone
         files={chartFiles}
@@ -256,7 +337,11 @@ export function TradeComposer({ teamId, userId, onCreated }: Props) {
         type="submit"
         className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"
       >
-        {loading ? "Envoi..." : "Publier le trade"}
+        {loading
+          ? "Envoi..."
+          : completed
+            ? "Publier le trade"
+            : `Enregistrer le trade ${TRADE_STATUS_LABELS[status].toLowerCase()}`}
       </button>
     </form>
   );

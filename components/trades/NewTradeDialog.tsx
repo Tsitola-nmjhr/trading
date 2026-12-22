@@ -84,7 +84,7 @@ export function NewTradeProvider({
                   Nouveau trade
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Enregistrez le résultat en R, sans montant monétaire.
+                  Choisissez si le trade est en attente, en cours, annulé ou déjà effectué.
                 </p>
               </div>
               <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,6 +34,7 @@ import {
   serializeChartImages,
 } from "@/lib/trade-images";
 import { MultiImageDropzone } from "@/components/ui/MultiImageDropzone";
+import { EmojiPicker } from "@/components/ui/EmojiPicker";
 import { useNewTrade } from "@/components/trades/NewTradeDialog";
 import { ChartGallery, ChartLightbox } from "./ChartGallery";
 import { TradeComments } from "./TradeComments";
@@ -130,6 +131,7 @@ export function JournalBoard({
   selectedTrader,
   teamId,
   initialTradeId,
+  trackedCount = 0,
 }: {
   trades: TradeFeedItem[];
   members: Member[];
@@ -139,6 +141,7 @@ export function JournalBoard({
   selectedTrader?: string;
   teamId: string | null;
   initialTradeId?: string;
+  trackedCount?: number;
 }) {
   const router = useRouter();
   const newTrade = useNewTrade();
@@ -166,6 +169,7 @@ export function JournalBoard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState<number | null>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
 
   const instruments = useMemo(
     () => [...new Set(trades.map((trade) => trade.instrument))].sort(),
@@ -308,14 +312,26 @@ export function JournalBoard({
               <p className="text-xs text-[#3c4270]">Consignez, analysez et revivez vos trades</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={newTrade.open}
-            className="btn-primary flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold"
-          >
-            <Plus size={15} />
-            Nouveau Trade
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/suivi"
+              className="pill flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-heading"
+            >
+              <Clock size={15} />
+              Trades en attente et en cours
+              {trackedCount > 0 && (
+                <span className="rounded-full bg-[#2563eb] px-1.5 py-0.5 text-[10px] text-white">{trackedCount}</span>
+              )}
+            </Link>
+            <button
+              type="button"
+              onClick={newTrade.open}
+              className="btn-primary flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold"
+            >
+              <Plus size={15} />
+              Nouveau Trade
+            </button>
+          </div>
         </div>
       </section>
 
@@ -626,12 +642,14 @@ export function JournalBoard({
                     <label className="block text-xs text-muted">
                       Notes
                       <textarea
+                        ref={notesRef}
                         value={notesDraft}
                         onChange={(event) => setNotesDraft(event.target.value)}
                         rows={4}
                         className="field mt-1 w-full resize-y rounded-lg px-3 py-2 text-sm"
                       />
                     </label>
+                    <EmojiPicker targetRef={notesRef} value={notesDraft} onChange={setNotesDraft} disabled={busy} />
                     {(() => {
                       const keptCount =
                         parseChartImages(details.chart_image_url).length - removedImages.length;

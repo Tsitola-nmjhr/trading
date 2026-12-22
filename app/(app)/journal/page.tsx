@@ -4,6 +4,7 @@ import { JournalBoard } from "@/components/journal/JournalBoard";
 import type { TradeComment } from "@/lib/comments";
 import { firstParam, getTeamData } from "@/lib/team-data";
 import { createClient } from "@/lib/supabase/server";
+import { isCompleted } from "@/lib/trade-status";
 
 type SearchParams = Promise<{ trader?: string | string[]; q?: string | string[]; trade?: string | string[] }>;
 
@@ -46,8 +47,23 @@ async function JournalContent({ searchParams }: { searchParams: SearchParams }) 
     }
   }
 
+  const requestedTrade = firstParam(params.trade);
+  const trackedRequest = requestedTrade
+    ? data.allTrades.find((trade) => trade.id === requestedTrade && !isCompleted(trade))
+    : undefined;
+
   return (
     <div className="space-y-4 p-4 sm:p-6 sm:pt-4">
+      {trackedRequest && (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-600">
+          Le trade {trackedRequest.instrument} n&apos;est pas encore dans le journal. Il se trouve dans{" "}
+          <a href={`/suivi?trade=${trackedRequest.id}`} className="font-semibold underline">
+            les trades en attente et en cours
+          </a>
+          .
+        </p>
+      )}
+
       {errors.length > 0 && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
           {errors.join(" · ")}
@@ -64,6 +80,7 @@ async function JournalContent({ searchParams }: { searchParams: SearchParams }) 
         initialQuery={query}
         selectedTrader={selectedMember?.user_id}
         teamId={data.teamId}
+        trackedCount={data.allTrades.length - data.trades.length}
       />
     </div>
   );

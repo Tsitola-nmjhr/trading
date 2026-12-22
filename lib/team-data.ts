@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { LeaderboardRow, TeamResource, TradeFeedItem } from "@/lib/supabase/types";
 import { computeLeaderboard, profileOf, type Member } from "@/lib/stats";
+import { isCompleted, statusOf, visibleSetupName } from "@/lib/trade-status";
 
 const FALLBACK_COLORS = ["#34d399", "#38bdf8", "#f472b6", "#fbbf24", "#93c5fd", "#fb7185"];
 
@@ -14,6 +15,7 @@ export interface TeamData {
   teamName: string;
   members: Member[];
   trades: TradeFeedItem[];
+  allTrades: TradeFeedItem[];
   leaderboard: LeaderboardRow[];
   resources: TeamResource[];
   resourcesAvailable: boolean;
@@ -57,6 +59,7 @@ export const getTeamData = cache(async (): Promise<TeamData> => {
     teamName: "Équipe",
     members: [],
     trades: [],
+    allTrades: [],
     leaderboard: [],
     resources: [],
     resourcesAvailable: true,
@@ -73,7 +76,7 @@ export const getTeamData = cache(async (): Promise<TeamData> => {
     return base;
   }
 
-  const [teamResult, membersResult, tradesResult, leaderboardResult, resourcesResult] =
+  const [teamResult, membersResult, tradesResult, resourcesResult] =
     await Promise.all([
       supabase.from("teams").select("*").eq("id", teamId).maybeSingle(),
       supabase.from("team_members").select("*").eq("team_id", teamId),
@@ -83,11 +86,6 @@ export const getTeamData = cache(async (): Promise<TeamData> => {
         .eq("team_id", teamId)
         .order("traded_at", { ascending: false })
         .limit(500),
-      supabase
-        .from("team_r_leaderboard")
-        .select("*")
-        .eq("team_id", teamId)
-        .order("cumulative_r", { ascending: false }),
       supabase
         .from("team_resources")
         .select("*")
@@ -133,11 +131,13 @@ export const getTeamData = cache(async (): Promise<TeamData> => {
 
   const memberById = new Map(members.map((m) => [m.user_id, m]));
 
-  const trades = ((tradesResult.data ?? []) as unknown as TradeFeedItem[]).map((trade) => {
+  const allTrades = ((tradesResult.data ?? []) as unknown as TradeFeedItem[]).map((trade) => {
     const existing = profileOf(trade);
     const member = memberById.get(trade.author_id);
     return {
       ...trade,
+      trade_status: statusOf(trade),
+      setup_name: visibleSetupName(trade.setup_name),
       r_result: Number(trade.r_result ?? 0),
       planned_rr: Number(trade.planned_rr ?? 0),
       profiles:
@@ -152,20 +152,11 @@ export const getTeamData = cache(async (): Promise<TeamData> => {
     };
   });
 
-  let leaderboard: LeaderboardRow[] = [];
-  if (!leaderboardResult.error && leaderboardResult.data && leaderboardResult.data.length > 0) {
-    leaderboard = (leaderboardResult.data as unknown as LeaderboardRow[]).map((row) => ({
-      ...row,
-      cumulative_r: Number(row.cumulative_r ?? 0),
-      expectancy_r: Number(row.expectancy_r ?? 0),
-      winrate_pct: Number(row.winrate_pct ?? 0),
-      a_plus_pct: Number(row.a_plus_pct ?? 0),
-      total_trades: Number(row.total_trades ?? 0),
-      accent_color: row.accent_color || FALLBACK_COLORS[0],
-    }));
-  } else {
-    leaderboard = computeLeaderboard(trades, members, teamId);
-  }
+  const trades = allTrades.filter(isCompleted);
+
+  // Le classement est recalculé à partir des trades effectués, afin que les
+  // trades en attente, en cours ou annulés ne modifient pas les statistiques.
+  const leaderboard: LeaderboardRow[] = computeLeaderboard(trades, members, teamId);
 
   for (const row of leaderboard) {
     if (!members.some((m) => m.user_id === row.user_id)) {
@@ -188,6 +179,7 @@ export const getTeamData = cache(async (): Promise<TeamData> => {
     teamName,
     members,
     trades,
+    allTrades,
     leaderboard,
     resources,
     resourcesAvailable,

@@ -26,6 +26,7 @@ export interface TradeFeedItem {
   direction: "long" | "short";
   session_tag: SessionTag;
   setup_name: string | null;
+  trade_status?: "pending" | "in_progress" | "completed" | "cancelled" | null;
   planned_rr: number;
   r_result: number;
   outcome: Outcome;

@@ -7,21 +7,82 @@ import {
   BarChart3,
   BookOpen,
   ChevronDown,
+  Clock3,
   Home,
   LineChart,
   LogOut,
   Menu,
+  MessagesSquare,
   Settings,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { LogoMark } from "./Logo";
+import { CHAT_READ_EVENT, chatReadKey, onRealtimeChange } from "@/lib/realtime";
+
+function useChatUnread(userId: string, teamId: string | null) {
+  const pathname = usePathname();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!teamId) return;
+    const currentTeamId = teamId;
+    const supabase = createClient();
+    let cancelled = false;
+
+    async function load() {
+      if (pathname.startsWith("/chat")) {
+        if (!cancelled) setUnread(0);
+        return;
+      }
+      let since = "";
+      try {
+        since = window.localStorage.getItem(chatReadKey(userId, currentTeamId)) ?? "";
+      } catch {
+        since = "";
+      }
+      let query = supabase
+        .from("team_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("team_id", currentTeamId)
+        .neq("author_id", userId);
+      if (!since) {
+        since = new Date().toISOString();
+        try {
+          window.localStorage.setItem(chatReadKey(userId, currentTeamId), since);
+        } catch {
+          // Le stockage local peut être indisponible.
+        }
+      }
+      query = query.gt("created_at", since);
+      const { count, error } = await query;
+      if (!cancelled && !error) setUnread(count ?? 0);
+    }
+
+    load();
+    const stop = onRealtimeChange(["team_messages", "*"], () => load());
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 15000);
+    window.addEventListener(CHAT_READ_EVENT, load);
+    return () => {
+      cancelled = true;
+      stop();
+      window.clearInterval(interval);
+      window.removeEventListener(CHAT_READ_EVENT, load);
+    };
+  }, [teamId, userId, pathname]);
+
+  return unread;
+}
 
 const links = [
   { href: "/", label: "Tableau de bord", icon: Home },
   { href: "/journal", label: "Journal de Trades", icon: LineChart },
+  { href: "/suivi", label: "Trades", icon: Clock3 },
   { href: "/ranking", label: "Analyses & Stats", icon: BarChart3 },
+  { href: "/chat", label: "Chat de l'équipe", icon: MessagesSquare },
   { href: "/support", label: "Ressources", icon: BookOpen, badge: "Beta" },
   { href: "/parametres", label: "Paramètres", icon: Settings },
 ];
@@ -30,9 +91,12 @@ interface Props {
   isAdmin?: boolean;
   displayName: string;
   email: string;
+  userId: string;
+  teamId: string | null;
 }
 
-export function Sidebar({ isAdmin = false, displayName, email }: Props) {
+export function Sidebar({ isAdmin = false, displayName, email, userId, teamId }: Props) {
+  const chatUnread = useChatUnread(userId, teamId);
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -71,7 +135,14 @@ export function Sidebar({ isAdmin = false, displayName, email }: Props) {
   function navigation(onNavigate?: () => void) {
     return items.map(({ href, label, icon: Icon, ...rest }) => {
       const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-      const badge = "badge" in rest ? rest.badge : undefined;
+      const badge =
+        href === "/chat" && chatUnread > 0
+          ? chatUnread > 99
+            ? "99+"
+            : String(chatUnread)
+          : "badge" in rest
+            ? rest.badge
+            : undefined;
       return (
         <Link
           key={href}
@@ -86,7 +157,16 @@ export function Sidebar({ isAdmin = false, displayName, email }: Props) {
         >
           <Icon size={18} />
           <span className="flex-1 whitespace-nowrap">{label}</span>
-          {badge && (
+          {badge && href === "/chat" && (
+            <span
+              aria-label={`${chatUnread} nouveau${chatUnread > 1 ? "x" : ""} message${chatUnread > 1 ? "s" : ""}`}
+              className="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none"
+              style={{ backgroundColor: "#dc2626", color: "#ffffff" }}
+            >
+              {badge}
+            </span>
+          )}
+          {badge && href !== "/chat" && (
             <span
               className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
                 active ? "bg-white/20 text-white" : "bg-[#2563eb]/30 text-[#bfdbfe]"
@@ -182,9 +262,18 @@ export function Sidebar({ isAdmin = false, displayName, email }: Props) {
           aria-label="Ouvrir le menu"
           aria-expanded={drawerOpen}
           aria-controls="mobile-navigation"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10"
+          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10"
         >
           <Menu size={22} />
+          {chatUnread > 0 && (
+            <span
+              aria-label={`${chatUnread} nouveau${chatUnread > 1 ? "x" : ""} message${chatUnread > 1 ? "s" : ""}`}
+              className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none"
+              style={{ backgroundColor: "#dc2626", color: "#ffffff" }}
+            >
+              {chatUnread > 99 ? "99+" : chatUnread}
+            </span>
+          )}
         </button>
       </header>
 

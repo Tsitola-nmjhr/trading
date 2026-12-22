@@ -6,22 +6,28 @@ import { getTeamData } from "@/lib/team-data";
 import { getAdminStatus } from "@/lib/supabase/admin";
 import { formatR, profileOf } from "@/lib/stats";
 import { getYouTubeId } from "@/lib/youtube";
+import { TRADE_STATUS_LABELS, isCompleted, statusHref, statusOf } from "@/lib/trade-status";
+import { RealtimeSync } from "@/components/layout/RealtimeSync";
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
   await connection();
   const [data, adminStatus] = await Promise.all([getTeamData(), getAdminStatus()]);
 
-  const tradeItems: SearchItem[] = data.trades.slice(0, 300).map((trade) => {
+  const tradeItems: SearchItem[] = data.allTrades.slice(0, 300).map((trade) => {
     const date = new Date(trade.traded_at);
     const when = Number.isNaN(date.getTime())
       ? ""
       : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+    const status = statusOf(trade);
+    const result = isCompleted(trade)
+      ? formatR(Number(trade.r_result || 0))
+      : TRADE_STATUS_LABELS[status];
     return {
       id: trade.id,
       kind: "trade",
       title: `${trade.instrument} · ${profileOf(trade)?.display_name ?? "Trader"}`,
-      detail: `Trade · ${formatR(Number(trade.r_result || 0))}${when ? ` · ${when}` : ""}${trade.notes ? ` · ${trade.notes}` : ""}`,
-      href: `/journal?q=${encodeURIComponent(trade.instrument)}`,
+      detail: `Trade · ${result}${when ? ` · ${when}` : ""}${trade.notes ? ` · ${trade.notes}` : ""}`,
+      href: statusHref(trade.id, status),
     };
   });
 
@@ -40,11 +46,14 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <NewTradeProvider teamId={data.teamId} userId={data.userId}>
+      <RealtimeSync teamId={data.teamId} userId={data.userId} />
       <div className="flex min-h-screen flex-col md:flex-row">
         <Sidebar
           isAdmin={adminStatus.isAdmin}
           displayName={data.displayName}
           email={data.email}
+          userId={data.userId}
+          teamId={data.teamId}
         />
         <main className="app-grid min-w-0 flex-1">
           <TopBar

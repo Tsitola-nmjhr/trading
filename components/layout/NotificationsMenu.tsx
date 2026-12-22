@@ -6,6 +6,8 @@ import { Bell, BookOpen, CheckCheck, LineChart, MessageSquare } from "lucide-rea
 import { createClient } from "@/lib/supabase/client";
 import { decodeCommentBody } from "@/lib/comments";
 import { formatR, type Member } from "@/lib/stats";
+import { TRADE_STATUS_LABELS, isCompleted, statusHref, statusOf } from "@/lib/trade-status";
+import { onRealtimeChange } from "@/lib/realtime";
 
 type Kind = "trade" | "resource" | "comment" | "reply";
 
@@ -27,7 +29,10 @@ interface NotificationRow {
   resource_id: string | null;
   read_at: string | null;
   created_at: string;
-  trades: { instrument: string; r_result: number } | { instrument: string; r_result: number }[] | null;
+  trades:
+    | { instrument: string; r_result: number; setup_name?: string | null; trade_status?: string | null }
+    | { instrument: string; r_result: number; setup_name?: string | null; trade_status?: string | null }[]
+    | null;
   team_resources:
     | { title: string; resource_type: string }
     | { title: string; resource_type: string }[]
@@ -117,7 +122,7 @@ export function NotificationsMenu({
       const { data, error: loadError } = await supabase
         .from("notifications")
         .select(
-          "id, actor_id, notification_type, trade_id, resource_id, read_at, created_at, trades(instrument, r_result), team_resources(title, resource_type), trade_comments(body)"
+          "id, actor_id, notification_type, trade_id, resource_id, read_at, created_at, trades(*), team_resources(title, resource_type), trade_comments(body)"
         )
         .eq("recipient_id", userId)
         .eq("team_id", currentTeamId)
@@ -162,15 +167,23 @@ export function NotificationsMenu({
             ...base,
             title: `${actor} a ${row.notification_type === "reply" ? "répondu à un commentaire" : "commenté un trade"}`,
             detail: [trade?.instrument, preview].filter(Boolean).join(" · "),
-            href: row.trade_id ? `/journal?trade=${row.trade_id}` : "/journal",
+            href:
+              row.trade_id && trade
+                ? statusHref(row.trade_id, statusOf(trade))
+                : row.trade_id
+                  ? `/journal?trade=${row.trade_id}`
+                  : "/journal",
           };
         }
 
+        const status = trade ? statusOf(trade) : "completed";
         return {
           ...base,
           title: `${actor} a ajouté un trade`,
-          detail: trade ? `${trade.instrument} · ${formatR(Number(trade.r_result || 0))}` : "Trade",
-          href: row.trade_id ? `/journal?trade=${row.trade_id}` : "/journal",
+          detail: trade
+            ? `${trade.instrument} · ${isCompleted(trade) ? formatR(Number(trade.r_result || 0)) : TRADE_STATUS_LABELS[status]}`
+            : "Trade",
+          href: row.trade_id ? statusHref(row.trade_id, status) : "/journal",
         };
       });
 
@@ -194,7 +207,12 @@ export function NotificationsMenu({
 
   useEffect(() => {
     if (!teamId) return;
-    const interval = window.setInterval(() => setRefreshKey((value) => value + 1), 30000);
+    return onRealtimeChange(["notifications", "*"], () => setRefreshKey((value) => value + 1));
+  }, [teamId]);
+
+  useEffect(() => {
+    if (!teamId) return;
+    const interval = window.setInterval(() => setRefreshKey((value) => value + 1), 60000);
     function onFocus() {
       setRefreshKey((value) => value + 1);
     }

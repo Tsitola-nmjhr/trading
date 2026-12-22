@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CornerDownRight, MessageSquare, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { decodeCommentBody, encodeCommentBody, type TradeComment } from "@/lib/comments";
+import { EmojiPicker } from "@/components/ui/EmojiPicker";
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -39,6 +40,8 @@ export function TradeComments({
   const [replyText, setReplyText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
 
   const threads = useMemo(() => {
     const byId = new Map(comments.map((comment) => [comment.id, comment]));
@@ -195,6 +198,7 @@ export function TradeComments({
                     </div>
                     <div className="flex gap-2">
                       <textarea
+                        ref={replyRef}
                         autoFocus
                         value={replyText}
                         onChange={(event) => setReplyText(event.target.value)}
@@ -210,6 +214,13 @@ export function TradeComments({
                         Répondre
                       </button>
                     </div>
+                    <EmojiPicker
+                      targetRef={replyRef}
+                      value={replyText}
+                      onChange={setReplyText}
+                      disabled={busy}
+                      label="Ajouter un émoji à la réponse"
+                    />
                   </form>
                 )}
             </div>
@@ -218,13 +229,15 @@ export function TradeComments({
       )}
 
       <form
-        className="flex gap-2"
+        className="space-y-1"
         onSubmit={(event) => {
           event.preventDefault();
           submit(text, null, () => setText(""));
         }}
       >
+        <div className="flex gap-2">
         <textarea
+          ref={textRef}
           value={text}
           onChange={(event) => setText(event.target.value)}
           rows={2}
@@ -240,6 +253,8 @@ export function TradeComments({
           <Send size={14} />
           <span className="hidden sm:inline">Publier</span>
         </button>
+        </div>
+        <EmojiPicker targetRef={textRef} value={text} onChange={setText} disabled={busy} label="Ajouter un émoji au commentaire" />
       </form>
 
       {error && <p className="text-xs text-rose-400">{error}</p>}
