@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Mic,
   Paperclip,
+  Reply,
   Send,
   Smile,
   SmilePlus,
@@ -23,6 +24,7 @@ import {
   MAX_CHAT_FILES,
   MAX_CHAT_FILE_SIZE,
   chatFileUrl,
+  chatReplyPreview,
   decodeChatBody,
   encodeChatBody,
   formatDuration,
@@ -32,6 +34,7 @@ import {
   isVideoAttachment,
   isVoiceAttachment,
   type ChatAttachment,
+  type ChatReply,
 } from "@/lib/chat-attachments";
 import { VoiceMessage } from "./VoiceMessage";
 import {
@@ -229,6 +232,8 @@ export function TeamChat({
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const [reactionBusy, setReactionBusy] = useState(false);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const reactionsMissing = reactionsUnavailable;
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -242,6 +247,43 @@ export function TeamChat({
   const [voiceDraft, setVoiceDraft] = useState<{ file: File; url: string; duration: number } | null>(null);
 
   const memberById = useMemo(() => new Map(members.map((member) => [member.user_id, member])), [members]);
+  const activeReply = replyTo && messages.some((message) => message.id === replyTo.id) ? replyTo : null;
+
+  function memberName(authorId: string) {
+    if (authorId === userId) return "Vous";
+    return memberById.get(authorId)?.display_name ?? "Membre";
+  }
+
+  function replyDraft(message: ChatMessage): ChatReply {
+    return {
+      id: message.id,
+      authorId: message.author_id,
+      authorName: memberName(message.author_id),
+      preview: chatReplyPreview(message.body),
+    };
+  }
+
+  function startReply(message: ChatMessage) {
+    setReplyTo(message);
+    setPickerFor(null);
+    setDetailsFor(null);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  function jumpToMessage(id: string) {
+    const node = document.getElementById(`chat-message-${id}`);
+    if (!node) {
+      setError("Le message d'origine n'est plus visible dans cette conversation.");
+      return;
+    }
+    setError(null);
+    setStickToBottom(false);
+    node.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightId(id);
+    window.setTimeout(() => {
+      setHighlightId((current) => (current === id ? null : current));
+    }, 1600);
+  }
 
   useEffect(() => {
     if (!teamId || unavailable) return;
@@ -452,8 +494,9 @@ export function TeamChat({
     const voice = options?.voice;
     const quickText = options?.text;
     const messageText = voice ? "" : (quickText ?? text).trim();
-    const outgoing = voice || quickText ? [] : files;
+    const outgoing = voice ? [voice.file] : quickText ? [] : files;
     if ((!messageText && outgoing.length === 0) || !teamId || sending) return;
+    const reply = activeReply ? replyDraft(activeReply) : null;
     setSending(true);
     setError(null);
 
@@ -487,7 +530,7 @@ export function TeamChat({
       );
     }
 
-    const body = encodeChatBody(messageText, uploaded);
+    const body = encodeChatBody(messageText, uploaded, reply);
     if (body.length > 2000) {
       await removeStoredFiles(uploaded.map((item) => item.path));
       setSending(false);
@@ -516,12 +559,13 @@ export function TeamChat({
       setText("");
       setFiles([]);
     }
+    setReplyTo(null);
     setStickToBottom(true);
     if (!voice) inputRef.current?.focus();
   }
 
   useEffect(() => {
-    if (!pickerFor && !detailsFor) return;
+    if (!pickerFor && !detailsFor && !replyTo) return;
     function onPointer(event: MouseEvent) {
       const target = event.target as HTMLElement | null;
       if (target?.closest("[data-reaction-ui]")) return;
@@ -529,10 +573,13 @@ export function TeamChat({
       setDetailsFor(null);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape") return;
+      if (pickerFor || detailsFor) {
         setPickerFor(null);
         setDetailsFor(null);
+        return;
       }
+      setReplyTo(null);
     }
     document.addEventListener("mousedown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -540,7 +587,7 @@ export function TeamChat({
       document.removeEventListener("mousedown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [pickerFor, detailsFor]);
+  }, [pickerFor, detailsFor, replyTo]);
 
   async function react(message: ChatMessage, emoji: string) {
     if (!teamId || reactionBusy || reactionsMissing) return;
@@ -725,11 +772,21 @@ export function TeamChat({
                 const time = new Date(message.created_at).getTime();
                 const previousTime = previous ? new Date(previous.created_at).getTime() : 0;
                 const showSeparator = !previous || time - previousTime > 60 * 60 * 1000;
-                const firstOfGroup = showSeparator || !previous || previous.author_id !== message.author_id;
+                const content = decodeChatBody(message.body);
+                const quoted = content.reply;
+                const firstOfGroup =
+                  showSeparator || !previous || previous.author_id !== message.author_id || Boolean(quoted);
                 const nextTime = next ? new Date(next.created_at).getTime() : 0;
                 const nextBreak = next ? nextTime - time > 60 * 60 * 1000 : true;
-                const lastOfGroup = !next || next.author_id !== message.author_id || nextBreak;
-                const content = decodeChatBody(message.body);
+                const nextIsReply = next ? Boolean(decodeChatBody(next.body).reply) : false;
+                const lastOfGroup = !next || next.author_id !== message.author_id || nextBreak || nextIsReply;
+                const quotedLive = quoted ? messages.find((item) => item.id === quoted.id) : undefined;
+                const quotedPreview = quotedLive ? chatReplyPreview(quotedLive.body) : quoted?.preview;
+                const quotedAuthor = quoted
+                  ? quotedLive
+                    ? memberName(quotedLive.author_id)
+                    : quoted.authorName
+                  : "";
                 const outsideAttachments = content.attachments.filter(
                   (attachment) =>
                     isImageAttachment(attachment) ||
@@ -757,7 +814,11 @@ export function TeamChat({
                     };
 
                 return (
-                  <div key={message.id}>
+                  <div
+                    key={message.id}
+                    id={`chat-message-${message.id}`}
+                    className={`rounded-2xl transition ${highlightId === message.id ? "bg-[#0866ff]/10" : ""}`}
+                  >
                     {showSeparator && (
                       <div className="py-3 text-center text-[11px] font-medium capitalize text-[var(--muted)]">
                         {separatorLabel(message.created_at)}
@@ -791,6 +852,15 @@ export function TeamChat({
                                 <Trash2 size={15} />
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => startReply(message)}
+                              aria-label="Répondre au message"
+                              title="Répondre"
+                              className="rounded-full p-1.5 text-[var(--muted)] opacity-0 transition hover:bg-[var(--messenger-incoming)] hover:text-[#0866ff] focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                            >
+                              <Reply size={16} />
+                            </button>
                             {!reactionsMissing && (
                               <button
                                 type="button"
@@ -844,6 +914,28 @@ export function TeamChat({
                             )}
                           </div>
                           <div className="flex min-w-0 flex-col gap-1">
+                            {quoted && (
+                              <button
+                                type="button"
+                                onClick={() => jumpToMessage(quoted.id)}
+                                className={`max-w-full rounded-2xl border border-[var(--card-border)] bg-[var(--messenger-incoming)] px-3 py-1.5 text-left ${
+                                  own ? "self-end" : "self-start"
+                                }`}
+                              >
+                                <span className="block text-[11px] font-medium text-[#0866ff]">
+                                  {own
+                                    ? quotedAuthor === "Vous"
+                                      ? "Réponse à vous-même"
+                                      : `Vous avez répondu à ${quotedAuthor}`
+                                    : quotedAuthor === "Vous"
+                                      ? `${name} vous a répondu`
+                                      : `${name} a répondu à ${quotedAuthor}`}
+                                </span>
+                                <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
+                                  {quotedLive ? quotedPreview : `${quotedPreview ?? "Message"} · message indisponible`}
+                                </span>
+                              </button>
+                            )}
                             {outsideAttachments.length > 0 && (
                               <div className={`flex flex-col gap-1 ${own ? "items-end" : "items-start"}`}>
                                 {outsideAttachments.map((attachment) => (
@@ -968,6 +1060,27 @@ export function TeamChat({
                 else send();
               }}
             >
+              {activeReply && (
+                <div className="mb-2 flex items-start gap-2 rounded-2xl bg-[var(--messenger-incoming)] px-3 py-2">
+                  <span className="mt-0.5 h-8 w-0.5 shrink-0 rounded-full bg-[#0866ff]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold text-[#0866ff]">
+                      Réponse à {memberName(activeReply.author_id)}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
+                      {chatReplyPreview(activeReply.body)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(null)}
+                    aria-label="Annuler la réponse"
+                    className="rounded-full p-1 text-[var(--muted)] hover:text-[var(--heading)]"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
               {files.length > 0 && (
                 <div className="mb-2 flex flex-wrap gap-2 px-1">
                   {files.map((file, index) => (
@@ -1146,7 +1259,7 @@ export function TeamChat({
                       }}
                       rows={1}
                       maxLength={2000}
-                      placeholder="Aa"
+                      placeholder={activeReply ? "Répondre…" : "Aa"}
                       aria-label="Message"
                       className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] text-[var(--heading)] outline-none placeholder:text-[var(--muted)]"
                     />

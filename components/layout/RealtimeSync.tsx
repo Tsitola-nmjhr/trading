@@ -13,8 +13,9 @@ const TABLES = [
   "notifications",
   "team_messages",
   "team_message_reactions",
+  "team_certifications",
 ] as const;
-const PAGE_TABLES = new Set(["trades", "trade_comments", "team_resources"]);
+const PAGE_TABLES = new Set(["trades", "trade_comments", "team_resources", "team_certifications"]);
 
 export function RealtimeSync({ teamId, userId }: { teamId: string | null; userId: string }) {
   const router = useRouter();

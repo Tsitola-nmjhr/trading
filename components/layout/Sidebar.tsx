@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Award,
   BarChart3,
   BookOpen,
   ChevronDown,
@@ -83,6 +84,7 @@ const links = [
   { href: "/suivi", label: "Trades", icon: Clock3 },
   { href: "/ranking", label: "Analyses & Stats", icon: BarChart3 },
   { href: "/chat", label: "Chat de l'équipe", icon: MessagesSquare },
+  { href: "/certifications", label: "Certification", icon: Award },
   { href: "/support", label: "Ressources", icon: BookOpen, badge: "Beta" },
   { href: "/parametres", label: "Paramètres", icon: Settings },
 ];

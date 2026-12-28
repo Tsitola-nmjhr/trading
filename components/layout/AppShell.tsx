@@ -8,6 +8,8 @@ import { formatR, profileOf } from "@/lib/stats";
 import { getYouTubeId } from "@/lib/youtube";
 import { TRADE_STATUS_LABELS, isCompleted, statusHref, statusOf } from "@/lib/trade-status";
 import { RealtimeSync } from "@/components/layout/RealtimeSync";
+import { createClient } from "@/lib/supabase/server";
+import type { TeamCertification } from "@/lib/certifications";
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
   await connection();
@@ -44,6 +46,27 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     href: `/support?q=${encodeURIComponent(resource.title)}`,
   }));
 
+  let certificationItems: SearchItem[] = [];
+  if (data.teamId) {
+    const supabase = await createClient();
+    const { data: certifications } = await supabase
+      .from("team_certifications")
+      .select("id, firm_name, title, mime_type, file_name")
+      .eq("team_id", data.teamId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    certificationItems = ((certifications ?? []) as Pick<
+      TeamCertification,
+      "id" | "firm_name" | "title" | "mime_type" | "file_name"
+    >[]).map((item) => ({
+      id: item.id,
+      kind: "resource",
+      title: item.title,
+      detail: `Certification · ${item.firm_name}`,
+      href: `/certifications?q=${encodeURIComponent(item.title)}`,
+    }));
+  }
+
   return (
     <NewTradeProvider teamId={data.teamId} userId={data.userId}>
       <RealtimeSync teamId={data.teamId} userId={data.userId} />
@@ -58,7 +81,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         <main className="app-grid min-w-0 flex-1">
           <TopBar
             displayName={data.displayName}
-            items={[...resourceItems, ...tradeItems]}
+            items={[...certificationItems, ...resourceItems, ...tradeItems]}
             placeholder="Rechercher un trade, une analyse..."
             userId={data.userId}
             teamId={data.teamId}
